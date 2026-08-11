@@ -28,6 +28,22 @@ enable_language(CUDA)
 find_package(CUDAToolkit REQUIRED)
 set_property(GLOBAL PROPERTY CUDA_SEPARABLE_COMPILATION ON)
 
+# CUDA 13 moved CCCL headers (for example, cuda/atomic) below the cccl
+# include root. Keep this target-local so source builds do not depend on
+# CPLUS_INCLUDE_PATH/C_INCLUDE_PATH being set by a container image.
+find_path(SGL_CCCL_INCLUDE
+    NAMES cuda/atomic
+    HINTS
+        ${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES}
+        ${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES}/cccl
+)
+if(SGL_CCCL_INCLUDE)
+    message(STATUS "Using CCCL include directory: ${SGL_CCCL_INCLUDE}")
+endif()
+
+if(NOT DEFINED CUDA_VERSION OR CUDA_VERSION STREQUAL "")
+    set(CUDA_VERSION "${CMAKE_CUDA_COMPILER_VERSION}")
+endif()
 message(STATUS "Detected CUDA_VERSION=${CUDA_VERSION}")
 if ("${CUDA_VERSION}" VERSION_GREATER_EQUAL "13.0")
     message("CUDA_VERSION ${CUDA_VERSION} >= 13.0")
@@ -321,6 +337,7 @@ set(INCLUDES
     ${repo-cutlass_SOURCE_DIR}/examples/77_blackwell_fmha
     ${repo-cutlass_SOURCE_DIR}/examples/common
     ${repo-flash-attention_SOURCE_DIR}/csrc/flash_attn/src
+    ${SGL_CCCL_INCLUDE}
 )
 
 # =========================== Common SM90 Build ============================= #
@@ -462,6 +479,7 @@ if (SGL_KERNEL_ENABLE_FA3)
         ${repo-cutlass_SOURCE_DIR}/include
         ${repo-cutlass_SOURCE_DIR}/tools/util/include
         ${repo-flash-attention_SOURCE_DIR}/hopper
+        ${SGL_CCCL_INCLUDE}
     )
     target_link_libraries(flash_ops PRIVATE ${TORCH_LIBRARIES} c10 cuda)
 
@@ -537,6 +555,7 @@ target_include_directories(infllm_ops PRIVATE
     ${repo-cutlass_SOURCE_DIR}/tools/util/include
     ${CMAKE_CURRENT_LIST_DIR}/csrc/infllm_v2/flash_attn
     ${CMAKE_CURRENT_LIST_DIR}/csrc/infllm_v2/flash_attn/src
+    ${SGL_CCCL_INCLUDE}
 )
 # The pybind module binds functions taking at::Generator, which pulls in
 # THPGeneratorClass from libtorch_python (not part of TORCH_LIBRARIES).
