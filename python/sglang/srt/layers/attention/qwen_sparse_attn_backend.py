@@ -169,6 +169,23 @@ def _resolve_flydsl_sparse_decode():
 
 
 @lru_cache(maxsize=1)
+def _sm86_no_fa():
+    """SM<9 (e.g. RTX 3090) without flash_attn: CuTe FA4 needs SM90+, fall back to Triton."""
+    import os
+
+    if os.environ.get("SGLANG_FORCE_TRITON_QSA", "0") == "1":
+        return True
+    try:
+        import flash_attn  # noqa: F401
+
+        return False
+    except ImportError:
+        return (
+            torch.cuda.is_available() and torch.cuda.get_device_capability()[0] < 9
+        )
+
+
+@lru_cache(maxsize=1)
 def _resolve_flash_attn_varlen_func():
     from sglang.srt.utils import is_hip, is_sm121
 
@@ -2352,7 +2369,7 @@ class QwenSparseAttnBackend(AttentionBackend):
             batch,
             topk,
         )
-        if is_hip():
+        if is_hip() or _sm86_no_fa():
             relative_indices = torch.arange(
                 topk, dtype=torch.int32, device=q.device
             ).expand(batch, -1)
